@@ -104,6 +104,7 @@ int HidDev::Read(std::vector<BYTE>& out, int timeoutMs) {
     return (int)out.size();
 }
 std::wstring HidProduct(const HidColl& c) {
+    if (!c.product.empty()) return c.product;
     return c.pid == 0x1015 ? L"MCHOSE K87 V3 2.4G" : L"MCHOSE K7 V2 Ultra+";
 }
 std::wstring Hex4(USHORT v) {
@@ -249,5 +250,21 @@ int main() {
     ctx = Poll({}, keyboard);
     assert(ctx.out.empty() && opens == before);
 
-    puts("MCHOSE modern mouse and K87 V3 keyboard driver tests passed");
+    // G87 V3 on the same 3837:1015 receiver: 20-byte payload with paired model 0x2029.
+    auto g87 = Collection(0x1015, 0xFF80);
+    g87.product = L"MCHOSE G87 V3 2.4G";
+    auto g87Reply = Reply(2, 0, 81);
+    g87Reply[3] = 20;
+    g87Reply[10] = 0x29;
+    g87Reply[11] = 0x20;
+    g87Reply[24] = 0;
+    g87Reply[28] = 0;
+    for (int i = 2; i <= 27; i++) g87Reply[28] ^= g87Reply[i];
+    ctx = Poll({ g87Reply }, g87);
+    assert(ctx.out.size() == 1 && ctx.out[0].percent == 81 && !ctx.out[0].charging);
+    assert(ctx.out[0].kind == DeviceKind::Keyboard && ctx.out[0].name == L"MCHOSE G87 V3");
+    assert(ctx.out[0].key == L"mchose:3837:1015" && writes == 1);
+    unplug();
+
+    puts("MCHOSE modern mouse and K87 V3 / G87 V3 keyboard driver tests passed");
 }

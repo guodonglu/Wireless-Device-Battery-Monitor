@@ -20,8 +20,9 @@
 // matching M HUB, and on the same mouse plugged in by cable (3837:4028): 25% with charge status 1.
 // The G3 V2 driver (mchose_g3.cpp) speaks a different protocol on FF01:0010; this one needs FF01:0001
 // and report 0x4D, which the 0x1014 receiver does not expose through the feature-report path.
-// K87 V3 keyboard receiver 3837:1015 uses the same command on FF80:0001, with a 20-byte payload
-// and paired model 2023. Hardware reports and protocol discovery: HOSTErss, repository PR #2934.
+// K87 V3 (paired model 2023) and G87 V3 (paired model 2029) keyboard receivers 3837:1015 use the
+// same command on FF80:0001, with a 20-byte payload. Hardware reports and protocol discovery:
+// HOSTErss, repository PR #2934 (K87 V3); G87 V3 (model 2029) verified on real hardware.
 // Keyboard queries are spaced three minutes apart to avoid repeatedly waking an idle keyboard.
 #include "drivers.h"
 
@@ -71,7 +72,8 @@ int ParseInfo(const std::vector<BYTE>& r, bool keyboard, int& percent, bool& cha
     if (len < 14) return keyboard ? (len == 1 && r[kData] == 0xFF ? 0 : -1) : 0;
     if (r[kData + len] != Xor(r, 2, 7 + len)) return -1;
     if ((USHORT)(r[kData] | (r[kData + 1] << 8)) != kVid) return -1;
-    if (keyboard && (len < 20 || r[kData + 2] != 0x23 || r[kData + 3] != 0x20)) return -1;
+    const USHORT model = (USHORT)(r[kData + 2] | (r[kData + 3] << 8));
+    if (keyboard && (len < 20 || (model != 0x2023 && model != 0x2029))) return -1;
     if (r[kData + 10] == 0) return 0;  // not linked: the mouse is off or asleep
     if (r[kData + 12] > 100) return -1;
     percent = r[kData + 12];
@@ -148,7 +150,7 @@ void PollMchoseModern(PollContext& ctx) {
             DeviceStatus s;
             s.key = L"mchose:" + Hex4(kVid) + L":" + Hex4(t.pid);
             s.name = HidProduct(*c);
-            if (s.name.empty()) s.name = t.keyboard ? L"MCHOSE K87 V3" : L"MCHOSE mouse";
+            if (s.name.empty()) s.name = t.keyboard ? L"MCHOSE keyboard" : L"MCHOSE mouse";
             if (t.keyboard && s.name.size() > 5 && s.name.compare(s.name.size() - 5, 5, L" 2.4G") == 0)
                 s.name.resize(s.name.size() - 5);
             s.kind = t.keyboard ? DeviceKind::Keyboard : DeviceKind::Mouse;
